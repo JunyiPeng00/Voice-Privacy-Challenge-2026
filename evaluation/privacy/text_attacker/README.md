@@ -151,6 +151,19 @@ embedding is kept fixed. Words that express the same topic share their effect, s
 and the values do not add up to the score; deleting a word also changes the number of pooled tokens. A trial is
 accepted when its score is above the EER threshold of the dataset.
 
+`tools/word_importance.py` computes these values for selected trials and writes an HTML page (the transcript of each
+trial with its words tinted by importance, the label and the decision) and a table with one line per word to
+`exp/text_attacker/word_importance/`:
+
+```bash
+python -m evaluation.privacy.text_attacker.tools.word_importance --config configs/track1/eval_text.yaml \
+    --dataset libri_dev --speaker 1673 --label target --num 5
+```
+
+Options: `--speaker` (enrollment speaker, all if not given), `--label target|nontarget|all`,
+`--order list|score|random`, `--num`, `--trial_text ref|asr_orig|asr_anon`, `--enrolls` and `--trials` (the split,
+if the dataset has several), `--overwrite` (as for `run_text_attacker.py`).
+
 Six target trials of `libri_dev` (green: the word pushes the trial towards "same speaker", red:
 towards "different speaker"; the tint is relative to the strongest word of the trial):
 

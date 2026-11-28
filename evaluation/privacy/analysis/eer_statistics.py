@@ -21,27 +21,10 @@ from argparse import ArgumentParser, RawDescriptionHelpFormatter
 import numpy as np
 import pandas as pd
 
+from .scores import eer_and_threshold, read_scores
 from utils import write_table
-from utils.data_io import read_table
 
 CHANCE, MARGIN = 50, 5
-
-
-def read_scores(trials_file, scores_file, name='score'):
-    """Scored trials as a DataFrame with the columns enrol, utt, label and the score."""
-    trials = read_table(trials_file, names=['enrol', 'utt', 'label'], dtype=str)
-    trials = trials.drop_duplicates(['enrol', 'utt'], keep='last')
-    return trials.merge(read_table(scores_file, names=['enrol', 'utt', name], dtype=[str, str, float]))
-
-
-def eer_and_threshold(scores, target):
-    """EER in percent and its threshold; a trial is accepted when its score is above the threshold."""
-    order = np.argsort(-scores)
-    target = target[order]
-    false_accept = np.cumsum(~target) / (~target).sum()
-    false_reject = 1 - np.cumsum(target) / target.sum()
-    i = np.argmin(np.abs(false_accept - false_reject))
-    return 50 * (false_accept[i] + false_reject[i]), scores[order][min(i + 1, len(scores) - 1)]
 
 
 def bootstrap_eer(trials, samples=2000, seed=0):

@@ -11,7 +11,7 @@ embedding of the enrollment speaker is kept fixed. The dataset is scored as in t
 trials are explained. Writes an HTML page (words tinted by importance) and a table of the word values.
 
 Example:
-    python -m evaluation.privacy.analysis.word_importance --config configs/track1/eval_text.yaml --dataset libri_dev \
+    python -m evaluation.privacy.text_attacker.tools.word_importance --config configs/track1/eval_text.yaml --dataset libri_dev \
         --speaker 1673 --label target --num 5
 """
 import html
@@ -24,7 +24,7 @@ import torch
 from sklearn.metrics.pairwise import cosine_distances
 from speechbrain.utils.metric_stats import EER
 
-from ..text_attacker.evaluate_text_attacker import load_attacker, load_encoder, trial_text_dir
+from ..evaluate_text_attacker import load_attacker, load_encoder, trial_text_dir
 from utils import parse_yaml, write_table
 from utils.data_io import read_table
 
@@ -188,7 +188,7 @@ if __name__ == '__main__':
     rows = explain_trials(params, args.dataset, asv, speaker=args.speaker, label=args.label, num=args.num,
                           order=args.order, trial_source=args.trial_text, enrolls=args.enrolls, trials=args.trials)
 
-    out_dir = params['exp_dir'] / 'analysis' / 'word_importance'
+    out_dir = params['exp_dir'] / 'text_attacker' / 'word_importance'
     out_dir.mkdir(parents=True, exist_ok=True)
     # named after the enrollment and trial sets that were used, as the result directories of the evaluation
     sets = f'{rows["enrol_set"].iloc[0]}-{rows["trial_set"].iloc[0]}'

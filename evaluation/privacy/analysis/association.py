@@ -1,21 +1,24 @@
-"""Association of two attackers: do they confuse the same nontarget trials?
+"""Association of the scores of two attackers: do they confuse the same nontarget trials?
 
-rho_dc is the Spearman correlation between the scores of two attackers on the nontarget trials, after the mean of
-each enrollment speaker and of each trial utterance has been removed from both (double centering), so that speakers
-or utterances that score high against everything do not count as agreement. The score files are the ``scores`` files
-written by the ASV evaluation, the text attacker and the timing attacker.
+rho_dc is the Spearman correlation between the scores of two attackers on the nontarget trials both scored, after
+the mean of each enrollment speaker and of each trial utterance has been removed from both (double centering), so
+that speakers or utterances that score high against everything do not count as agreement.
+
+The runs are listed as for eer_statistics.py (tab-separated: system, attacker, trials, scores). Writes a table with
+one row per system and one column per pair of attackers.
 
 Example:
-    python -m evaluation.privacy.analysis.association --trials data/en_test_trials_mixed/trials \
-        --scores exp/asv_ssl/en_test_enrolls-en_test_trials_mixed/scores \
-                 exp/text_attacker/results/track2/en_test_enrolls-en_test_trials_mixed/scores
+    python -m evaluation.privacy.analysis.association --runs runs.tsv --out association.tsv
 """
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from itertools import combinations
 
 import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 
-from utils.data_io import read_table
+from .scores import read_scores
+from utils import write_table
 
 
 def double_center(scores, enrol, utt):
@@ -28,22 +31,26 @@ def double_center(scores, enrol, utt):
     return scores
 
 
-def score_association(scores_file_a, scores_file_b, trials_file):
-    """rho_dc of two score files on the nontarget trials of a trial list that both attackers scored."""
-    trials = read_table(trials_file, names=['enrol', 'utt', 'label'], dtype=str)
-    trials = trials.drop_duplicates(['enrol', 'utt'], keep='last')
-    for name, scores_file in (('a', scores_file_a), ('b', scores_file_b)):
-        trials = trials.merge(read_table(scores_file, names=['enrol', 'utt', name], dtype=[str, str, float]))
-    nontarget = trials[trials['label'] == 'nontarget']
-    a = double_center(nontarget['a'].values, nontarget['enrol'].values, nontarget['utt'].values)
-    b = double_center(nontarget['b'].values, nontarget['enrol'].values, nontarget['utt'].values)
-    return spearmanr(a, b)[0]
+def association(runs):
+    rows = []
+    for system, system_runs in runs.groupby('system', sort=False):
+        row = {'system': system}
+        for a, b in combinations(system_runs.itertuples(), 2):
+            trials = read_scores(a.trials, a.scores, name='a').merge(read_scores(b.trials, b.scores, name='b'))
+            nontarget = trials[trials['label'] == 'nontarget']
+            centered = [double_center(nontarget[name].values, nontarget['enrol'].values, nontarget['utt'].values)
+                        for name in ('a', 'b')]
+            row[f'{a.attacker}-{b.attacker}'] = round(spearmanr(*centered)[0], 3)
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__, formatter_class=RawDescriptionHelpFormatter)
-    parser.add_argument('--trials', required=True, help='trial list')
-    parser.add_argument('--scores', required=True, nargs=2, help='scores files of the two attackers')
+    parser.add_argument('--runs', required=True, help='tab-separated file: system, attacker, trials, scores')
+    parser.add_argument('--out', required=True, help='tab-separated file with rho_dc of every pair of attackers')
     args = parser.parse_args()
 
-    print(f'rho_dc={score_association(args.scores[0], args.scores[1], args.trials):.3f}')
+    values = association(pd.read_csv(args.runs, sep='\t'))
+    print(values)
+    write_table(args.out, values, sep='\t', save_header=True)
