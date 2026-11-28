@@ -1,0 +1,59 @@
+data_dir: data
+exp_dir: exp
+track: track2
+
+anon_data_suffix: '' # suffix of the anonymized data, e.g. _mcadams; needed for the scenarios oa and aa
+
+scenarios: [oo] # oo, oa, aa (enrollment, trial: o original, a anonymized), as in the ASV evaluation
+
+datasets:
+  - name: en_dev
+    data: en_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: en_test
+    data: en_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: de_dev
+    data: de_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: de_test
+    data: de_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: es_dev
+    data: es_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: es_test
+    data: es_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: fr_dev
+    data: fr_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: fr_test
+    data: fr_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+
+privacy:
+  timing_attacker:
+    dataset_name: [en_dev, en_test, de_dev, de_test, es_dev, es_test, fr_dev, fr_test]
+    evaluation:
+      results_dir: !ref <exp_dir>/timing_attacker/results/<track>
+      alignment_dir: !ref <exp_dir>/timing_attacker/alignment # phone durations of every data directory, see evaluation/privacy/timing_attacker/README.md
+      scenarios: !ref <scenarios>
+      eval_batchsize: 64
+      models: # one model per dataset prefix
+        en:
+          model_dir: !ref <exp_dir>/timing_attacker/models/en
+        de:
+          model_dir: !ref <exp_dir>/timing_attacker/models/de
+        es:
+          model_dir: !ref <exp_dir>/timing_attacker/models/es
+        fr:
+          model_dir: !ref <exp_dir>/timing_attacker/models/fr

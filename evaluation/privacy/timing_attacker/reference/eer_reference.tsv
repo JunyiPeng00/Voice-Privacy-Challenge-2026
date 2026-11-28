@@ -1,0 +1,27 @@
+# Reference EERs of the released models on the official trial lists of 2026-09-01. 'original' is the scenario oo;
+# the other rows are the scenario oa for six anonymization systems (the four challenge baselines B2-B5, kNN-VC and a
+# Whisper-to-TTS cascade); another run of a system will not give exactly these numbers. n_trials is the number of
+# scored trials: trials of utterances the aligner could not align are skipped.
+track	set	split	system	eer	n_trials
+track1	libri	dev	original	25.965	57362
+track1	libri	test	original	21.164	43384
+track1	libri	dev	b2	36.689	56550
+track1	libri	test	b2	32.422	43007
+track1	libri	dev	b3	34.793	57362
+track1	libri	test	b3	30.915	43384
+track1	libri	dev	b4	31.676	57362
+track1	libri	test	b4	29.087	43384
+track1	libri	dev	b5	36.735	57362
+track1	libri	test	b5	32.48	43384
+track1	libri	dev	knnvc	26.038	57362
+track1	libri	test	knnvc	22.856	43384
+track1	libri	dev	qtts	53.781	57246
+track1	libri	test	qtts	47.642	43384
+track2	en	dev	original	20.404	135240
+track2	en	test	original	20.96	133854
+track2	de	dev	original	26.236	88050
+track2	de	test	original	22.098	86070
+track2	es	dev	original	15.53	40800
+track2	es	test	original	15.429	40340
+track2	fr	dev	original	30.465	36810
+track2	fr	test	original	26.88	36972

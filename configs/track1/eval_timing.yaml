@@ -1,0 +1,29 @@
+data_dir: data
+exp_dir: exp
+track: track1
+
+anon_data_suffix: '' # suffix of the anonymized data, e.g. _mcadams; needed for the scenarios oa and aa
+
+scenarios: [oo] # oo, oa, aa (enrollment, trial: o original, a anonymized), as in the ASV evaluation
+
+datasets:
+  - name: libri_dev
+    data: libri_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: libri_test
+    data: libri_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+
+privacy:
+  timing_attacker:
+    dataset_name: [libri_dev, libri_test]
+    evaluation:
+      results_dir: !ref <exp_dir>/timing_attacker/results/<track>
+      alignment_dir: !ref <exp_dir>/timing_attacker/alignment # phone durations of every data directory, see evaluation/privacy/timing_attacker/README.md
+      scenarios: !ref <scenarios>
+      eval_batchsize: 64
+      models: # one model per dataset prefix
+        libri:
+          model_dir: !ref <exp_dir>/timing_attacker/models/libri
