@@ -14,7 +14,7 @@ an EER on the same trial lists, so their results can be compared trial by trial.
 | Analysis | Question | Tool |
 |---|---|---|
 | [EER overview](#eer-overview) | How does each anonymization system fare against each attacker? | `plot_eer.py` |
-| [Association of two attackers](#association-of-two-attackers) | Do two attackers confuse the same trials? | `association.py`, `plot_association.py` |
+| [Association of two attackers](#association-of-two-attackers) | Do two attackers confuse the same trials? | `association.py`, `plot_pairs.py`, `plot_association.py` |
 | [Word importance](#word-importance) | Which words does a decision of the text attacker depend on? | `word_importance.py` |
 
 The figures below are for Track 1 (`libri_test`): original data, the four challenge baselines B2 to B5, kNN-VC and an
@@ -67,6 +67,16 @@ rho_dc of the three pairs on original data, test sets ([tables/association_origi
 
 The ASV attacker and the timing attacker agree on which nontarget trials are hard; the text attacker is nearly
 unrelated to both in Track 2.
+
+`plot_pairs.py` draws this table, one group per dataset and one marker per pair of attackers:
+
+```bash
+python -m evaluation.privacy.analysis.plot_pairs \
+    --values evaluation/privacy/analysis/tables/association_original_test.tsv --out pairs.png \
+    --label 'Dataset (original data)'
+```
+
+![Association of every pair of attackers on original data](figures/association_pairs_original_test.png)
 
 `plot_association.py` draws rho_dc for several systems, with the pretrained and the fine-tuned (semi-informed) ASV
 model of each system connected by a line. It reads a tab-separated file with the columns
