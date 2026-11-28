@@ -1,0 +1,29 @@
+system	attackers	best	single	fused	unrelated
+Original	ASV + Text	ASV	2.217	2.227	2.166
+Original	ASV + Timing	ASV	2.217	2.197	1.567
+Original	Text + Timing	Timing	21.164	20.172	18.953
+Original	ASV + Text + Timing	ASV	2.217	2.187	1.523
+B2	ASV + Text	ASV	6.184	6.18	5.666
+B2	ASV + Timing	ASV	6.184	6.18	5.513
+B2	Text + Timing	Timing	32.422	29.888	28.255
+B2	ASV + Text + Timing	ASV	6.184	6.167	5.104
+B3	ASV + Text	ASV	25.076	23.871	22.203
+B3	ASV + Timing	ASV	25.076	22.974	20.782
+B3	Text + Timing	Timing	30.915	27.97	27.346
+B3	ASV + Text + Timing	ASV	25.076	22.371	18.493
+B4	ASV + Text	ASV	23.692	22.568	21.546
+B4	ASV + Timing	ASV	23.692	21.04	18.614
+B4	Text + Timing	Timing	29.087	26.579	24.613
+B4	ASV + Text + Timing	ASV	23.692	20.243	16.77
+B5	ASV + Text	ASV	28.963	27.784	25.219
+B5	ASV + Timing	ASV	28.963	28.079	23.971
+B5	Text + Timing	Timing	32.48	28.386	27.304
+B5	ASV + Text + Timing	ASV	28.963	26.286	21.062
+kNN-VC	ASV + Text	ASV	7.029	6.832	6.158
+kNN-VC	ASV + Timing	ASV	7.029	7.021	4.634
+kNN-VC	Text + Timing	Timing	22.856	21.565	20.08
+kNN-VC	ASV + Text + Timing	ASV	7.029	6.82	4.212
+ASR+TTS	ASV + Text	ASV	30.205	28.095	26.037
+ASR+TTS	ASV + Timing	ASV	30.205	30.089	30.116
+ASR+TTS	Text + Timing	Text	34.805	34.805	34.48
+ASR+TTS	ASV + Text + Timing	ASV	30.205	28.203	25.873

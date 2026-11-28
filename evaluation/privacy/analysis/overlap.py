@@ -2,8 +2,8 @@
 
 Every attacker accepts a target trial when its score is above the attacker's EER threshold (on all trials the
 attacker scored). For every system, the target trials that all attackers scored are divided by the set of attackers
-that accept them: none, one attacker alone, two, or all. Trials linked by one attacker alone are what this attacker
-adds to the others; the trials linked by none are what is left to a defense once the attackers are combined.
+that accept them: none, one attacker alone, two, or all. An attacker at chance also accepts half of the target
+trials; what an attacker adds to the others is measured by fusion.py.
 
 The runs are listed as for eer_statistics.py (tab-separated: system, attacker, trials, scores). Writes a table with
 one row per system and one column per set of attackers (share of the target trials in percent).

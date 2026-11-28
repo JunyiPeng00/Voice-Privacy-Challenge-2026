@@ -14,7 +14,7 @@ the same trial lists, so their results can be compared trial by trial. The analy
 | Analysis | Question | Tool |
 |---|---|---|
 | [EER overview](#eer-overview) | Does each attack work, and does each anonymization system hold against it? | `eer_statistics.py` |
-| [Relation of the attackers](#relation-of-the-attackers) | Do the attackers link the same trials, and what does each add? | `overlap.py`, `association.py` |
+| [Relation of the attackers](#relation-of-the-attackers) | What does a second attacker add, and how are two attackers related? | `fusion.py`, `overlap.py`, `association.py` |
 
 Each tool takes a list of runs, a tab-separated file with the columns `system, attacker, trials, scores` (one line
 per attacker and system with its trial list and its `scores` file), and writes a table; `visualization.py` draws
@@ -55,61 +55,66 @@ to be equivalent to chance either. No system is equivalent to chance for any att
 
 ## Relation of the attackers
 
-### Which attackers link the same target trials
+### What a second attacker adds
 
-`overlap.py` takes the decisions of the attackers: every attacker accepts a target trial when its score is above its
-EER threshold. The target trials all attackers scored are divided by the set of attackers that accept them. A trial
-linked by one attacker alone is what this attacker adds to the others; the trials linked by none are what is left to
-a defense once the attackers are combined.
-
-```bash
-python -m evaluation.privacy.analysis.overlap --runs runs.tsv --out overlap.tsv
-python -m evaluation.privacy.analysis.visualization overlap --out overlap.png \
-    --values evaluation/privacy/analysis/tables/overlap_track1_test.tsv
-```
-
-![Target trials by the attackers that link them, Track 1 libri_test](figures/overlap_track1_test.png)
-
-Share of the target trials in percent ([tables/overlap_track1_test.tsv](tables/overlap_track1_test.tsv)). On
-original data 1 % of the target trials escape all three attackers. For B3, B4 and B5 the ASV attacker alone links
-6–7 % of the target trials, the text attacker alone 5–6 % and the timing attacker alone 5–7 %: each attacker reaches
-trials the other two miss, and 5–8 % escape all three although every single EER is between 24 % and 35 %. For the
-ASR+TTS cascade 10 % escape all three.
-
-### Association of the scores
-
-`association.py` takes the scores: rho_dc is the Spearman correlation between the scores of two attackers on the
-nontarget trials, after the mean of each enrollment speaker and of each trial utterance has been removed from both.
-A value near zero means that the two attackers confuse different trials; a high value means that they rely on the
-same information.
+`fusion.py` fuses the scores of two or of all three attackers (a linear fusion, fitted on the evaluated trials) and
+compares three EERs on the trials all of them scored: the EER of the best single attacker, the EER of the fusion,
+and the EER the fusion would have if the attackers were unrelated. For the last one the scores of each attacker are
+paired at random within the target and within the nontarget trials, so that every attacker keeps its EER and only
+their relation is removed.
 
 ```bash
-python -m evaluation.privacy.analysis.association --runs runs.tsv --out association.tsv
-python -m evaluation.privacy.analysis.visualization pairs --out pairs.png \
-    --values evaluation/privacy/analysis/tables/association_track1_test.tsv \
-    --label 'Anonymization system (Track 1, libri_test)'
+python -m evaluation.privacy.analysis.fusion --runs runs.tsv --out fusion.tsv
+python -m evaluation.privacy.analysis.visualization fusion --out fusion.png \
+    --values evaluation/privacy/analysis/tables/fusion_track1_test.tsv
 ```
 
-![Association of every pair of attackers, Track 1 libri_test](figures/association_pairs_track1_test.png)
+![EER reduction by the fusion of the attackers, Track 1 libri_test](figures/fusion_track1_test.png)
 
-The text attacker has about the same low association with the timing attacker for every system (0.11–0.17). The ASV
-attacker and the timing attacker are associated (0.23–0.47) as long as the durations of the original speech are kept;
-for the ASR+TTS cascade the association is gone (−0.13). The association of the ASV attacker with the text attacker
-grows from 0.13 on original data to 0.30–0.41 for B3, B5 and the ASR+TTS cascade: with little of the voice left, the
-ASV model fine-tuned on anonymized speech moves towards the content.
+The filled bar is what the other attackers add to the best one, in EER points; the outlined bar is what they would
+add if they were unrelated. The empty part is lost because the attackers rely on the same information. The label
+gives the best single attacker and its EER before and after the fusion
+([tables/fusion_track1_test.tsv](tables/fusion_track1_test.tsv)).
 
-On original data, test sets of both tracks ([tables/association_original_test.tsv](tables/association_original_test.tsv)):
+On original data, B2 and kNN-VC nothing adds to the ASV attacker. For B3, B4 and B5 a second attacker lowers the EER
+by 1–4 points and all three together by 2.7–3.4 points (B4: 23.7 → 20.2), less than half of the 6.6–7.9 points that
+unrelated attackers would give. The text and the timing attacker lose least to each other. For the ASR+TTS cascade
+only the text attacker adds to the ASV attacker (30.2 → 28.1); the timing attacker adds nothing.
 
-![Association of every pair of attackers on original data](figures/association_pairs_original_test.png)
+### How two attackers are related
 
-The ASV attacker and the timing attacker agree on which nontarget trials are hard (0.22–0.50); the text attacker is
-nearly unrelated to both in Track 2.
+`visualization.py scatter` shows the scores of two attackers on the same trials; `--values` is here the list of runs
+with two attackers per system.
 
+```bash
+python -m evaluation.privacy.analysis.visualization scatter --values runs_asv_timing.tsv --out scatter.png
+```
+
+![Scores of the ASV and the timing attacker, Track 1 libri_test](figures/scatter_asv_timing_track1_test.png)
+
+Scores of the ASV attacker and the timing attacker in units of the standard deviation of the nontarget scores (all
+target trials, 4000 nontarget trials); r is the Pearson correlation. On original data and for B3, which keeps the
+durations of the original speech, a trial that scores high for one attacker tends to score high for the other. For
+the ASR+TTS cascade, which generates new durations, the relation is gone.
+
+### Further tables
+
+`overlap.py` divides the target trials by the set of attackers that accept them, each at its own EER threshold
+([tables/overlap_track1_test.tsv](tables/overlap_track1_test.tsv)). The target trials no attacker accepts are 1 % on
+original data, 5–8 % for B3, B4 and B5 and 10 % for the ASR+TTS cascade.
+
+`association.py` gives rho_dc for every pair of attackers: the Spearman correlation of their scores on the nontarget
+trials after the mean of each enrollment speaker and of each trial utterance has been removed from both
+([tables/association_track1_test.tsv](tables/association_track1_test.tsv); original data with the reference
+transcripts as trial text, test sets of both tracks:
+[tables/association_original_test.tsv](tables/association_original_test.tsv)). The association of the ASV attacker
+with the text attacker grows from 0.13 on original data to 0.30–0.41 for B3, B5 and the ASR+TTS cascade.
 `visualization.py association` compares the pretrained with the fine-tuned (semi-informed) ASV model of each system
 (table with the columns `system, language, pretrained, fine_tuned`; the row of the system `original` gives the dashed
 line):
 
 ```bash
+python -m evaluation.privacy.analysis.association --runs runs.tsv --out association.tsv
 python -m evaluation.privacy.analysis.visualization association --out rho_dc.png \
     --values evaluation/privacy/analysis/tables/association_asv_text_track1_test.tsv \
     --label 'ASV-text association ($\rho_{\mathrm{dc}}$), libri_test; dashed: original speech'

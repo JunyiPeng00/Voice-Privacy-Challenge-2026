@@ -26,6 +26,7 @@ def eer_and_threshold(scores, target):
     last = np.flatnonzero(np.r_[scores[1:] != scores[:-1], True])  # last trial of every group of equal scores
     false_accept = np.cumsum(~target)[last] / (~target).sum()
     false_reject = 1 - np.cumsum(target)[last] / target.sum()
-    i = np.argmin(np.abs(false_accept - false_reject))
+    difference = np.abs(false_accept - false_reject)
+    i = len(difference) - 1 - np.argmin(difference[::-1])  # of equal minima the lowest threshold, as speechbrain
     threshold = scores[last[i] + 1] if last[i] + 1 < len(scores) else -np.inf
     return 50 * (false_accept[i] + false_reject[i]), threshold
