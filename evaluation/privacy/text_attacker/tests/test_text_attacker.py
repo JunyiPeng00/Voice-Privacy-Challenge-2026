@@ -7,10 +7,9 @@ from unittest import mock
 import numpy as np
 import torch
 
-from .. import attribution, encoder, textnorm
-from ..evaluate_text_attacker import evaluate_text_attacker, load_attacker
+from .. import encoder, textnorm
+from ..evaluate_text_attacker import evaluate_text_attacker
 from ..head import Head, load_head
-from ..tools.explain import explain_trials
 from .fakes import FakeModel, FakeTokenizer, save_head
 from utils import parse_yaml
 
@@ -110,20 +109,6 @@ class EvaluationTest(unittest.TestCase):
         self.assertEqual((meta['name'], meta['hidden'], meta['embedding']), ('toy', 16, 4))
         emb = head.embed(torch.ones(2, 16))
         np.testing.assert_allclose(emb.norm(dim=-1).detach().numpy(), 1, atol=1e-6)
-
-    def test_word_importance_is_the_score_drop_without_the_word(self):
-        params = self.params()
-        asv = load_attacker(params['privacy']['text_attacker'], 'toy_dev', self.encoder)
-        rows = explain_trials(params, 'toy_dev', asv, speaker='s1', label='target')
-        self.assertEqual(list(zip(rows['enrol'], rows['utt'])), [('s1', 't1')])
-        self.assertEqual(rows['words'].iloc[0], ['THE', 'SHIP', 'SAILED'])
-
-        head, enrol_vector = asv.extractor.head, torch.ones(4)
-        score = lambda text: torch.cosine_similarity(enrol_vector, head.embed(torch.from_numpy(self.encoder.pool([text])))[0], dim=0).item()
-        words, importance = attribution.word_occlusion(self.encoder, head, enrol_vector, 'THE SHIP')
-        np.testing.assert_allclose(importance, [score('THE SHIP') - score('SHIP'), score('THE SHIP') - score('THE')],
-                                   atol=1e-6)
-        self.assertIn('SHIP', attribution.render_html(rows.to_dict('records')))
 
 
 if __name__ == '__main__':

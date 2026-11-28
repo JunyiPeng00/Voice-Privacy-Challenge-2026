@@ -1,24 +1,108 @@
-"""Word importance for trials of the text attacker (see ../attribution.py).
+"""Which words of a trial transcript drive the decision of the text attacker?
 
-The dataset is scored as in the evaluation, then the selected trials are
-explained: every word of the trial transcript is deleted in turn and the trial
-is scored again. Writes an HTML page and a table of the word values.
+Word importance by occlusion: a word's importance for a trial is the drop of the trial score when the word is deleted
+from the trial transcript and the transcript is encoded again,
+
+    importance(word) = score(transcript) - score(transcript without the word).
+
+A positive value means the word pushes the trial towards "same speaker", a negative value towards "different
+speaker". The values are measured, not approximated from gradients, and they refer to the trial side only: the
+embedding of the enrollment speaker is kept fixed. The dataset is scored as in the evaluation, then the selected
+trials are explained. Writes an HTML page (words tinted by importance) and a table of the word values.
 
 Example:
-    python -m evaluation.privacy.text_attacker.tools.explain --config configs/track1/eval_text.yaml --dataset libri_dev \
+    python -m evaluation.privacy.analysis.word_importance --config configs/track1/eval_text.yaml --dataset libri_dev \
         --speaker 1673 --label target --num 5
 """
+import html
 import json
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
 from pathlib import Path
 
+import numpy as np
 import torch
+from sklearn.metrics.pairwise import cosine_distances
 from speechbrain.utils.metric_stats import EER
 
-from .. import attribution
-from ..evaluate_text_attacker import load_attacker, load_encoder, trial_text_dir
+from ..text_attacker.evaluate_text_attacker import load_attacker, load_encoder, trial_text_dir
 from utils import parse_yaml, write_table
 from utils.data_io import read_table
+
+
+@torch.inference_mode()
+def word_occlusion(encoder, head, enrol_vector, text, max_length=96):
+    """Importance of every word of ``text`` for its score against ``enrol_vector``.
+
+    Args:
+        enrol_vector: embedding of the enrollment speaker
+        text: trial transcript; words are separated by whitespace
+
+    Returns:
+        words: list of the words
+        importance: float array, one value per word (see the module docstring)
+    """
+    words = text.split()
+    variants = [text] + [' '.join(words[:i] + words[i + 1:]) for i in range(len(words))]
+    pooled = torch.from_numpy(encoder.pool(variants, max_length=max_length)).to(encoder.device)
+    scores = 1 - cosine_distances(X=enrol_vector[None], Y=head.embed(pooled).cpu())[0]
+    return words, scores[0] - scores[1:]
+
+
+def _tint(value, scale):
+    if value == 0:
+        return 'transparent'
+    strength = min(1.0, abs(value) / scale) ** 0.8 * 0.85
+    color = '38, 160, 65' if value > 0 else '218, 55, 50'      # green: same speaker, red: different speaker
+    return f'rgba({color}, {strength:.3f})'
+
+
+def render_html(rows, title='Text attacker: word importance'):
+    """A self-contained HTML page with one table row per explained trial.
+
+    Args:
+        rows: list of dicts with keys enrol, utt, label, score, threshold, words, importance
+    """
+    body = []
+    for row in rows:
+        scale = np.abs(row["importance"]).max(initial=0.0)
+        words = " ".join(
+            f'<span style="background:{_tint(value, scale)}" title="{value:+.4f}">{html.escape(word)}</span>'
+            for word, value in zip(row["words"], row["importance"]))
+        accepted = row["score"] > row["threshold"]
+        body.append(
+            f'<tr><td>{html.escape(str(row["enrol"]))}</td><td>{html.escape(str(row["utt"]))}</td>'
+            f'<td>{row["label"]}</td>'
+            f'<td class="{"acc" if accepted else "rej"}">{"accept" if accepted else "reject"} ({row["score"]:.2f})</td>'
+            f'<td class="num">{float(np.sum(row["importance"])):+.2f}</td><td class="text">{words}</td></tr>')
+    threshold = f'{rows[0]["threshold"]:.3f}'
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)}</title>
+<style>
+body {{ font-family: system-ui, sans-serif; margin: 24px; color: #1c2330; background: #ffffff; }}
+h1 {{ font-size: 1.2rem; }}
+p {{ max-width: 80ch; color: #4a5361; font-size: 14px; }}
+table {{ border-collapse: collapse; font-size: 14px; }}
+th, td {{ text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid #dde1e7; white-space: nowrap; }}
+th {{ color: #4a5361; font-weight: 500; }}
+td.text {{ white-space: normal; font-family: Georgia, serif; font-size: 16px; line-height: 1.9; min-width: 28ch; }}
+td.text span {{ padding: 1px 2px; border-radius: 3px; }}
+td.num {{ font-variant-numeric: tabular-nums; }}
+td.acc {{ color: #1a6b2c; }} td.rej {{ color: #9b1c1c; }}
+.key span {{ padding: 1px 6px; border-radius: 3px; }}
+</style></head><body>
+<h1>{html.escape(title)}</h1>
+<p>Each word is tinted by the drop of the trial score when the word is deleted from the trial transcript:
+<span class="key"><span style="background:rgba(38, 160, 65, 0.6)">pushes towards &ldquo;same speaker&rdquo;</span>
+<span style="background:rgba(218, 55, 50, 0.6)">pushes towards &ldquo;different speaker&rdquo;</span></span>.
+The tint is relative to the strongest word of the row; hover over a word for its value. A trial is accepted when
+its score is above the EER threshold of the dataset ({threshold}). &ldquo;Sum&rdquo; is the sum of the word values.</p>
+<table>
+<tr><th>Enrollment speaker</th><th>Trial utterance</th><th>Label</th><th>Decision (score)</th><th>Sum</th><th>Word importance</th></tr>
+{chr(10).join(body)}
+</table>
+</body></html>
+"""
 
 
 def explain_trials(params, dataset_name, asv, speaker=None, label='all', num=5, order='list', trial_source='ref',
@@ -70,8 +154,8 @@ def explain_trials(params, dataset_name, asv, speaker=None, label='all', num=5, 
     extractor = asv.extractor
     enrol_vectors = extractor.extract_speakers(enrol_dir, emb_level='spk')
     text = extractor.read_text(test_dir)
-    explained = [attribution.word_occlusion(extractor.encoder, extractor.head,
-                                            enrol_vectors.get_embedding_for_identifier(enrol), text[utt], extractor.max_length)
+    explained = [word_occlusion(extractor.encoder, extractor.head,
+                                 enrol_vectors.get_embedding_for_identifier(enrol), text[utt], extractor.max_length)
                  for enrol, utt in zip(rows['enrol'], rows['utt'])]
     return rows.assign(words=[words for words, _ in explained], importance=[values for _, values in explained])
 
@@ -104,13 +188,13 @@ if __name__ == '__main__':
     rows = explain_trials(params, args.dataset, asv, speaker=args.speaker, label=args.label, num=args.num,
                           order=args.order, trial_source=args.trial_text, enrolls=args.enrolls, trials=args.trials)
 
-    out_dir = params['exp_dir'] / 'text_attacker' / 'explain'
+    out_dir = params['exp_dir'] / 'analysis' / 'word_importance'
     out_dir.mkdir(parents=True, exist_ok=True)
     # named after the enrollment and trial sets that were used, as the result directories of the evaluation
     sets = f'{rows["enrol_set"].iloc[0]}-{rows["trial_set"].iloc[0]}'
     name = f'{sets}_{args.speaker or "all"}_{args.label}'
     title = f'Text attacker: {sets}, enrollment speaker {args.speaker or "all"}, {args.label} trials'
-    (out_dir / f'{name}.html').write_text(attribution.render_html(rows.to_dict('records'), title=title), encoding='utf-8')
+    (out_dir / f'{name}.html').write_text(render_html(rows.to_dict('records'), title=title), encoding='utf-8')
     write_table(out_dir / f'{name}.tsv', word_table(rows), sep='\t', save_header=True)
     for row in rows.itertuples():
         top = sorted(zip(row.words, row.importance), key=lambda pair: -pair[1])[:3]

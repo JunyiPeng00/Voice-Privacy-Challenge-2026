@@ -1,0 +1,8 @@
+system	language	pretrained	fine_tuned
+original	libri	0.134	
+B2	libri	0.137	0.118
+B3	libri	0.219	0.337
+B4	libri	0.173	0.161
+B5	libri	0.242	0.411
+kNN-VC	libri	0.148	0.148
+ASR+TTS	libri	0.189	0.301

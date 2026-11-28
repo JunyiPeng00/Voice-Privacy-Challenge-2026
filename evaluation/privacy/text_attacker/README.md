@@ -143,26 +143,15 @@ Transcripts are truncated to 96 tokens, as when the heads were trained.
 
 ## Which words drive a decision
 
-`tools/explain.py` shows which words of a trial transcript change the score when deleted. For every word, the word is deleted
-from the trial transcript, the transcript is encoded again, and the drop of the trial score is the importance of the
-word (occlusion). A positive value pushes the trial towards "same speaker", a negative value towards "different
-speaker". The values are measured rather than approximated from gradients; they refer to the trial side, the
-enrollment speaker embedding is kept fixed. Words that express the same topic share their effect, so single deletions
-underestimate it and the values do not add up to the score; deleting a word also changes the number of pooled tokens.
+Which words of a trial transcript does a score depend on? For every word, the word is deleted from the trial
+transcript, the transcript is encoded again, and the drop of the trial score is the importance of the word
+(occlusion). A positive value pushes the trial towards "same speaker", a negative value towards "different speaker".
+The values are measured rather than approximated from gradients; they refer to the trial side, the enrollment speaker
+embedding is kept fixed. Words that express the same topic share their effect, so single deletions underestimate it
+and the values do not add up to the score; deleting a word also changes the number of pooled tokens. A trial is
+accepted when its score is above the EER threshold of the dataset.
 
-```bash
-python -m evaluation.privacy.text_attacker.tools.explain --config configs/track1/eval_text.yaml \
-    --dataset libri_dev --speaker 1673 --label target --num 5
-```
-
-The dataset is scored as in the evaluation, and the selected trials are written to
-`exp/text_attacker/explain/<enrolls>-<trial text directory>_<speaker>_<label>.html` (the transcript of each trial with its
-words tinted by importance, the label and the decision at the EER threshold of the dataset) and `.tsv` (one line
-per word). Options: `--speaker` (enrollment speaker, all if not given), `--label target|nontarget|all`,
-`--order list|score|random`, `--num`, `--trial_text ref|asr_orig|asr_anon`, `--enrolls` and `--trials` (the split, if
-the dataset has several), `--overwrite` (as for `run_text_attacker.py`).
-
-Six target trials of `libri_dev` as shown on the page (green: the word pushes the trial towards "same speaker", red:
+Six target trials of `libri_dev` (green: the word pushes the trial towards "same speaker", red:
 towards "different speaker"; the tint is relative to the strongest word of the trial):
 
 ![Word importance of six target trials of libri_dev](figures/word_importance.svg)
@@ -186,28 +175,6 @@ The EER threshold of `libri_dev` is 0.239. In these examples, speakers whose rec
 novel reach scores of about 0.7 against enrollment speaker 4482, with *navire*, *nautilus* and *canadien* as the most
 important words.
 
-## Acoustic-text association
-
-Do the ASV attacker and the text attacker confuse the same trials? `tools/association.py` computes the Spearman
-correlation between the ASV scores and the text attacker scores of the nontarget trials, after the mean of each
-enrollment speaker and of each trial utterance has been removed from both (rho_dc). Both score files are the `scores`
-files written by the evaluations:
-
-```bash
-python -m evaluation.privacy.text_attacker.tools.association --trials data/en_test_trials_mixed/trials \
-    --asv_scores exp/asv_ssl/cosine_out/en_test_enrolls-en_test_trials_mixed/scores \
-    --text_scores exp/text_attacker/results/track2/en_test_enrolls-en_test_trials_mixed/scores
-```
-
-`tools/plot_association.py` draws the values of several anonymization systems, one panel per language, with the
-pretrained and the fine-tuned (semi-informed) ASV model of each system connected by a line. It reads a tab-separated
-file with the columns `system, language, pretrained, fine_tuned`; the row of the system `original` gives the dashed
-line.
-
-```bash
-python -m evaluation.privacy.text_attacker.tools.plot_association --values rho_dc.tsv --out rho_dc.png --baselines 3
-```
-
 ## Code
 
 | Module | Content |
@@ -215,8 +182,6 @@ python -m evaluation.privacy.text_attacker.tools.plot_association --values rho_d
 | `textnorm.py` | normalization of ASR transcripts |
 | `head.py`, `encoder.py` | the trained head and the frozen encoder |
 | `extraction.py` | embeddings from the `text` file of a data directory; stands in for the `SpeakerExtraction` of the ASV evaluation |
-| `attribution.py`, `tools/explain.py` | word importance by occlusion, HTML page |
-| `tools/association.py`, `tools/plot_association.py` | acoustic-text association of the two attackers, figure |
 | `evaluate_text_attacker.py` | the evaluation loop; `TextASV` is the `ASV` class of the ASV evaluation with the text embeddings |
 | `reference/` | reference EERs |
 

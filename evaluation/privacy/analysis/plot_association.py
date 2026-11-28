@@ -1,4 +1,4 @@
-"""Plot the acoustic-text association (rho_dc, see association.py) of several anonymization systems.
+"""Plot the association of two attackers (rho_dc, see association.py) for several anonymization systems.
 
 One panel per language, one row per system, with the value for the pretrained and for the fine-tuned
 (semi-informed) ASV model. The values are read from a tab-separated file with the header
@@ -7,7 +7,7 @@ The row with the system name ``original`` gives the dashed line (pretrained ASV 
 Systems are drawn in the order of the file; ``--baselines`` of them are set apart at the top.
 
 Example:
-    python -m evaluation.privacy.text_attacker.tools.plot_association --values rho_dc.tsv --out rho_dc.png
+    python -m evaluation.privacy.analysis.plot_association --values rho_dc.tsv --out rho_dc.png
 """
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
 
@@ -20,13 +20,14 @@ LANGUAGES = {'libri': 'English (LibriSpeech)', 'en': 'English', 'de': 'German', 
 PRETRAINED, FINE_TUNED = '#2a6fb0', '#d9661f'
 
 
-def plot_association(values, out_file, baselines=0, label=r'Acoustic–text association ($\rho_{\mathrm{dc}}$)'):
+def plot_association(values, out_file, baselines=0, label=r'Association of the two attackers ($\rho_{\mathrm{dc}}$)'):
     original = values[values['system'] == 'original'].set_index('language')['pretrained']
     values = values[values['system'] != 'original']
     systems = list(dict.fromkeys(values['system']))
     languages = list(dict.fromkeys(values['language']))
 
-    fig, axes = plt.subplots(1, len(languages), figsize=(3.25 * len(languages), 1.2 + 0.39 * len(systems)),
+    upper = max(0.40, values[['pretrained', 'fine_tuned']].max().max() + 0.04)
+    fig, axes = plt.subplots(1, len(languages), figsize=(max(7, 3.25 * len(languages)), 1.4 + 0.39 * len(systems)),
                              sharey=True, squeeze=False)
     for ax, language in zip(axes[0], languages):
         rows = values[values['language'] == language].set_index('system')
@@ -42,8 +43,8 @@ def plot_association(values, out_file, baselines=0, label=r'Acoustic–text asso
         if baselines:
             ax.axhline(baselines - 0.5, color='#d0d4da', lw=1)
         ax.set_title(LANGUAGES.get(language, language), fontsize=13)
-        ax.set_xlim(-0.06, 0.40)
-        ax.set_xticks([0, 0.1, 0.2, 0.3])
+        ax.set_xlim(-0.06, upper)
+        ax.set_xticks([x / 10 for x in range(int(upper * 10) + 1)])
         ax.grid(axis='x', color='#e6e8ec')
         ax.set_axisbelow(True)
         for spine in ('top', 'right', 'left'):
@@ -54,7 +55,7 @@ def plot_association(values, out_file, baselines=0, label=r'Acoustic–text asso
     fig.supxlabel(label, fontsize=12)
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, ncol=2, loc='upper center', frameon=False, fontsize=12, bbox_to_anchor=(0.55, 1.0))
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(out_file, dpi=200)
 
 
