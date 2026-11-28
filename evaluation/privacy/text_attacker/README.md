@@ -175,6 +175,22 @@ The EER threshold of `libri_dev` is 0.239. In these examples, speakers whose rec
 novel reach scores of about 0.7 against enrollment speaker 4482, with *navire*, *nautilus* and *canadien* as the most
 important words.
 
+## Analysis
+
+The results of the ASV, text and timing attackers are compared in [../analysis](../analysis/README.md), with the
+tools that draw these figures.
+
+![EER of the ASV, text and timing attackers, Track 1 libri_test](../analysis/figures/eer_track1_test.png)
+
+EER of the three attackers for original data and six anonymization systems (Track 1, `libri_test`): the text
+attacker stays at 35–36 % for every system.
+
+![ASV-text association, Track 1 libri_test](../analysis/figures/association_asv_text_track1_test.png)
+
+Association of the ASV attacker with the text attacker on nontarget trials (rho_dc; Track 1, `libri_test`), for
+the pretrained and the fine-tuned (semi-informed) ASV model of each system. Where little of the voice is left (B3,
+B5, the ASR+TTS cascade), fine-tuning moves the ASV model towards the content.
+
 ## Code
 
 | Module | Content |

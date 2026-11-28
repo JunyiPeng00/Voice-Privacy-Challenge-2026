@@ -126,6 +126,17 @@ reading as much as the speaker. The alignment uses the reference transcripts, wh
 replace by automatic transcripts. An anonymization system that keeps the durations of the original speech leaves this
 EER where it is on original data (`oo`).
 
+## Analysis
+
+The results of the ASV, text and timing attackers are compared in [../analysis](../analysis/README.md), with the
+tools that draw these figures.
+
+![EER of the ASV, text and timing attackers, Track 1 libri_test](../analysis/figures/eer_track1_test.png)
+
+EER of the ASV attacker, the text attacker and the timing attacker for original data and six anonymization systems
+(Track 1, `libri_test`). The timing attacker stays close to its EER on original data unless the system generates new
+durations (the ASR+TTS cascade).
+
 ## Code
 
 | Module | Content |
