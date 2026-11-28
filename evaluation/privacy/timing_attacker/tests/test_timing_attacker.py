@@ -60,9 +60,11 @@ class EvaluationTest(unittest.TestCase):
                                            device='cpu', anon_data_suffix='_anon')
         self.assertEqual(list(results['trial']), ['original', 'anon'])
         out = self.root / 'exp/timing_attacker/results'
-        for name in ('toy_dev_enrolls-toy_dev_trials_mixed', 'toy_dev_enrolls-toy_dev_trials_mixed_anon'):
-            scores = (out / name / 'scores').read_text().splitlines()
-            self.assertEqual([line.split()[:2] for line in scores], [['s1', 't1'], ['s2', 't1'], ['s1', 't2'], ['s2', 't2']])
+        scores = [(out / name / 'scores').read_text().splitlines()
+                  for name in ('toy_dev_enrolls-toy_dev_trials_mixed', 'toy_dev_enrolls-toy_dev_trials_mixed_anon')]
+        for lines in scores:
+            self.assertEqual([line.split()[:2] for line in lines], [['s1', 't1'], ['s2', 't1'], ['s1', 't2'], ['s2', 't2']])
+        self.assertNotEqual(*scores)  # the anonymized trials are scored with their own durations
         self.assertTrue((out / 'results_anon.csv').is_file())
 
     def test_duration_changes_the_embedding(self):

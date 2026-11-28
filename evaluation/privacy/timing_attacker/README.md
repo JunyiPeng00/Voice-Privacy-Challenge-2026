@@ -61,10 +61,11 @@ python run_timing_attacker.py --config configs/track1/eval_timing.yaml \
 aligned utterance, `<utt> <phone> <seconds> <phone> <seconds> ...`. Any aligner can be used in place of MFA as long
 as it writes this file with the phone set of the model (`model.json`).
 
-The transcripts given to the aligner are the `text` files of the data directories, also for anonymized data. The
-embeddings of each data directory are stored; `--force_compute True` recomputes them (needed after the alignment of a
-directory has changed). Use `run_timing_attacker.py`, not `run_evaluation.py`: the timing attacker is not a step of
-the official evaluation script.
+`phone_durations prepare` links the audio file each line of `wav.scp` names, as in the challenge data (one file per
+utterance). The transcripts given to the aligner are the `text` files of the data directories, also for anonymized
+data. The embeddings of each data directory are stored; `--force_compute True` recomputes them (needed after the
+alignment of a directory has changed). Use `run_timing_attacker.py`, not `run_evaluation.py`: the timing attacker is
+not a step of the official evaluation script.
 
 ## Attack scenarios
 

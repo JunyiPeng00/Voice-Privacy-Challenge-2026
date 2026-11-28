@@ -1,6 +1,7 @@
 """Phone durations of a data directory with the Montreal Forced Aligner (MFA).
 
-    prepare   writes the corpus MFA aligns: <corpus_dir>/<speaker>/<utt>.wav (a link) and <utt>.lab (the transcript)
+    prepare   writes the corpus MFA aligns: <corpus_dir>/<speaker>/<utt>.<ext> (a link to the audio file of wav.scp)
+              and <utt>.lab (the transcript); an existing <corpus_dir> is emptied first
     collect   reads the alignments MFA wrote with --output_format csv and writes
               <alignment_dir>/<data directory name>/phone_durations, one line per aligned utterance:
               <utt> <phone> <seconds> <phone> <seconds> ...
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from utils import read_kaldi_format, save_kaldi_format
+from utils import create_clean_dir, read_kaldi_format, save_kaldi_format
 
 SILENCE = ('', '<eps>', 'sil', 'sp', 'spn')
 
@@ -28,6 +29,7 @@ def prepare(data_dir, corpus_dir):
     wav_scp = read_kaldi_format(data_dir / 'wav.scp')
     utt2spk = read_kaldi_format(data_dir / 'utt2spk')
     text = read_kaldi_format(data_dir / 'text', values_as_string=True)
+    create_clean_dir(corpus_dir)
     for utt, wav in wav_scp.items():
         speaker_dir = corpus_dir / utt2spk[utt]
         speaker_dir.mkdir(parents=True, exist_ok=True)
