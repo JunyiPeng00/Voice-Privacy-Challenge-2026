@@ -1,17 +1,17 @@
-"""Figures of the analysis. Every figure is drawn from a tab-separated table written by the tool of its analysis.
+"""Figures of the analysis, drawn from a tab-separated table (eer, association) or from the list of runs (scatter).
 
     eer           EER of every attacker and system with its confidence interval (table of eer_statistics.py).
                   Bars: 90 % confidence interval (bootstrap over the enrollment speakers); the gray band marks
                   chance (50 %) +- 5 points. Marks above a point: ``≈`` EER equivalent to chance (TOST, Holm):
                   the defense holds; ``*`` EER significantly below 50 % (Holm): the attack works. A hollow marker
                   has neither: the result is inconclusive.
-    fusion        EER reduction by the fusion of the attackers over the best single attacker, and the reduction
-                  if the attackers were unrelated (table of fusion.py), one panel per set of attackers
-    scatter       scores of two attackers on the trials both scored, one panel per system. --values is here the
-                  list of runs (system, attacker, trials, scores) with two attackers per system; the scores are in
-                  units of the standard deviation of the nontarget scores, r is the Pearson correlation
+    scatter       scores of every pair of attackers on the trials all of them scored, one row per pair and one
+                  column per system. --values is here the list of runs (system, attacker, trials, scores). Gray:
+                  density of the nontarget trials; points: target trials; dotted lines: EER threshold of each
+                  attacker; ellipses: a Gaussian fitted to the nontarget and to the target trials (solid 1 sigma,
+                  dashed 2 sigma); r is the Pearson correlation of each cloud
     association   rho_dc of two attackers per system for the pretrained and the fine-tuned (semi-informed) ASV
-                  model (columns system, language, pretrained, fine_tuned; the row of the system ``original``
+                  model (a table put together from two tables of association.py: system, language, pretrained, fine_tuned; the row of the system ``original``
                   gives the dashed line), one panel per language
 
 Rows are drawn in the order of the table.
@@ -20,18 +20,24 @@ Example:
     python -m evaluation.privacy.analysis.visualization eer --values eer.tsv --out eer.png
 """
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from itertools import combinations
 
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.patches import Ellipse
 
-from .scores import read_scores
+from .scores import eer_and_threshold, read_scores
 
 COLORS = ['#0072b2', '#d55e00', '#009e73', '#e69f00', '#56b4e9', '#cc79a7']
 MARKERS = ['o', 's', '^', 'D', 'v', 'P']
 LANGUAGES = {'libri': 'English (LibriSpeech)', 'en': 'English', 'de': 'German', 'es': 'Spanish', 'fr': 'French'}
 PRETRAINED, FINE_TUNED = '#2a6fb0', '#d9661f'
+# scatter: nontarget density in light grays, target trials in the blue of the color-blind safe palette above
+NONTARGET, TARGET = LinearSegmentedColormap.from_list('nontarget', ['#f0f0f0', '#8a8a8a']), COLORS[0]
 ALPHA = 0.05
 
 
@@ -67,64 +73,50 @@ def plot_eer(values, out_file, label='Anonymization system'):
     fig.savefig(out_file, dpi=200)
 
 
-def plot_fusion(values, out_file, label='EER reduction (points)'):
-    systems = list(dict.fromkeys(values['system']))
-    sets = list(dict.fromkeys(values['attackers']))
-    gain = (values['single'] - values['fused']).clip(lower=0)
-    possible = (values['single'] - values['unrelated']).clip(lower=0)
-
-    fig, axes = plt.subplots(1, len(sets), figsize=(3.6 * len(sets), 1.5 + 0.48 * len(systems)), sharex=True,
-                             sharey=True, squeeze=False)
-    for ax, attacker_set in zip(axes[0], sets):
-        rows = values['attackers'] == attacker_set
-        y = [systems.index(system) for system in values['system'][rows]]
-        ax.barh(y, possible[rows], height=0.6, color='white', edgecolor='#5d6675', linewidth=1.2,
-                label='if the attackers were unrelated')
-        ax.barh(y, gain[rows], height=0.6, color=COLORS[0], label='of the fusion over the best single attacker')
-        for i, row, end in zip(y, values[rows].itertuples(), pd.concat([gain, possible], axis=1).max(axis=1)[rows]):
-            ax.text(end + 0.15, i, f'{row.best} {row.single:.1f} → {row.fused:.1f}', va='center', fontsize=9,
-                    color='#3c4350')
-        ax.set_title(attacker_set, fontsize=12, loc='left')
-        ax.grid(axis='x', color='#e6e8ec')
-        ax.set_axisbelow(True)
-        ax.tick_params(axis='y', length=0)
-        for spine in ('top', 'right', 'left'):
-            ax.spines[spine].set_visible(False)
-    axes[0][0].set_xlim(0, possible.max() + 3.5)
-    axes[0][0].set_yticks(range(len(systems)), systems, fontsize=12)
-    axes[0][0].invert_yaxis()
-    fig.supxlabel(label, fontsize=12)
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles[::-1], labels[::-1], ncol=2, loc='upper center', frameon=False, fontsize=11,
-               title='EER reduction', title_fontsize=11)
-    fig.tight_layout(rect=(0, 0, 1, 0.86))
-    fig.savefig(out_file, dpi=200)
+def gaussian(ax, x, y, color):
+    """Gaussian fitted to one cloud of trials: mean, 1 sigma (solid) and 2 sigma (dashed) ellipse."""
+    size, axes = np.linalg.eigh(np.cov(x, y))
+    for k, style in ((1, '-'), (2, '--')):
+        ax.add_patch(Ellipse((x.mean(), y.mean()), 2 * k * np.sqrt(size[1]), 2 * k * np.sqrt(size[0]),
+                             angle=np.degrees(np.arctan2(axes[1, 1], axes[0, 1])), facecolor='none', edgecolor=color,
+                             lw=1.2, ls=style, zorder=4))
+    ax.plot(x.mean(), y.mean(), marker='+', color=color, ms=6, mew=1.2, zorder=5)
 
 
-def plot_scatter(runs, out_file, label=None, nontargets=4000):
+def plot_scatter(runs, out_file, label='trial score'):
     systems = list(dict.fromkeys(runs['system']))
-    fig, axes = plt.subplots(1, len(systems), figsize=(3.6 * len(systems), 4.0), squeeze=False)
-    for ax, system in zip(axes[0], systems):
-        a, b = runs[runs['system'] == system].itertuples()
-        trials = read_scores(a.trials, a.scores, name='a').merge(read_scores(b.trials, b.scores, name='b'))
-        target = trials['label'] == 'target'
-        for name in ('a', 'b'):  # in units of the standard deviation of the nontarget scores
-            trials[name] = (trials[name] - trials[name][~target].mean()) / trials[name][~target].std()
-        r = [trials[rows][['a', 'b']].corr().iloc[0, 1] for rows in (target, ~target)]
-        for rows, color, name in ((~target, '#9aa1ab', 'nontarget'), (target, COLORS[1], 'target')):
-            points = trials[rows].sample(min(nontargets, rows.sum()), random_state=0)
-            ax.scatter(points['a'], points['b'], s=5, color=color, alpha=0.5, linewidths=0, label=name)
-        ax.set_title(f'{system}\nr = {r[0]:.2f} (target), {r[1]:.2f} (nontarget)', fontsize=11)
-        ax.set_xlabel(f'{a.attacker} score', fontsize=11)
-        ax.set_ylabel(f'{b.attacker} score', fontsize=11)
-        for spine in ('top', 'right'):
-            ax.spines[spine].set_visible(False)
-    axes[0][0].legend(frameon=False, fontsize=10, markerscale=3, loc='upper left')
+    pairs = list(combinations(dict.fromkeys(runs['attacker']), 2))
+    fig, axes = plt.subplots(len(pairs), len(systems), figsize=(2.5 * len(systems), 2.6 * len(pairs)), sharex=True,
+                             sharey=True, squeeze=False)
+    for column, system in enumerate(systems):
+        trials = None
+        for run in runs[runs['system'] == system].itertuples():
+            scores = read_scores(run.trials, run.scores, name=run.attacker)
+            trials = scores if trials is None else trials.merge(scores)
+        target = (trials['label'] == 'target').values
+        for ax, (a, b) in zip(axes[:, column], pairs):
+            x, y = trials[b].values, trials[a].values
+            ax.hexbin(x[~target], y[~target], gridsize=45, bins='log', cmap=NONTARGET, mincnt=1, linewidths=0,
+                      extent=(-0.5, 1, -0.5, 1))
+            ax.scatter(x[target], y[target], s=2.5, alpha=0.6, color=TARGET, linewidths=0)
+            ax.axvline(eer_and_threshold(x, target)[1], color='#333333', lw=0.8, ls=':')
+            ax.axhline(eer_and_threshold(y, target)[1], color='#333333', lw=0.8, ls=':')
+            gaussian(ax, x[~target], y[~target], 'black')
+            gaussian(ax, x[target], y[target], TARGET)
+            r = [np.corrcoef(x[rows], y[rows])[0, 1] for rows in (~target, target)]
+            ax.text(0.03, 0.97, f'r nontarget {r[0]:.2f}\nr target {r[1]:.2f}', transform=ax.transAxes, va='top',
+                    fontsize=8)
+            ax.set_xlabel(f'{b} {label}', fontsize=9)
+            ax.set_ylabel(f'{a} {label}' if column == 0 else None, fontsize=9)
+            ax.tick_params(labelsize=7)
+        axes[0, column].set_title(system, fontsize=12)
+    axes[0, 0].set_xlim(-0.5, 1)
+    axes[0, 0].set_ylim(-0.5, 1)
     fig.tight_layout()
-    fig.savefig(out_file, dpi=200)
+    fig.savefig(out_file, dpi=150)
 
 
-def plot_association(values, out_file, label=r'Association of the two attackers ($\rho_{\mathrm{dc}}$)', baselines=0):
+def plot_association(values, out_file, label=r'Association of the two attackers ($\rho_{\mathrm{dc}}$)'):
     original = values[values['system'] == 'original'].set_index('language')['pretrained']
     values = values[values['system'] != 'original']
     systems = list(dict.fromkeys(values['system']))
@@ -144,8 +136,6 @@ def plot_association(values, out_file, label=r'Association of the two attackers 
                        label='Fine-tuned' if i == 0 else None)
         if language in original:
             ax.axvline(original[language], color='#5d6675', lw=1, ls='--', zorder=0)
-        if baselines:
-            ax.axhline(baselines - 0.5, color='#d0d4da', lw=1)
         ax.set_title(LANGUAGES.get(language, language), fontsize=13)
         ax.set_xlim(-0.06, upper)
         ax.set_xticks([x / 10 for x in range(int(upper * 10) + 1)])
@@ -163,7 +153,7 @@ def plot_association(values, out_file, label=r'Association of the two attackers 
     fig.savefig(out_file, dpi=200)
 
 
-PLOTS = {'eer': plot_eer, 'fusion': plot_fusion, 'scatter': plot_scatter, 'association': plot_association}
+PLOTS = {'eer': plot_eer, 'scatter': plot_scatter, 'association': plot_association}
 
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__, formatter_class=RawDescriptionHelpFormatter)

@@ -1,6 +1,6 @@
 """What does a second attacker add, and how much of it is lost because the attackers use the same information?
 
-For every system and every set of two or more attackers, on the trials all of them scored:
+For every system and every set of two or more attackers, on the trials all attackers of the system scored:
 
     single      EER of the best attacker of the set
     fused       EER of the linear fusion of their scores (Fisher discriminant, fitted on the evaluated trials)
