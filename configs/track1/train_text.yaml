@@ -1,0 +1,56 @@
+data_dir: data
+exp_dir: exp
+track: track1
+
+anon_data_suffix: '' # suffix of the anonymized data, e.g. _mcadams; needed for the trial text asr_anon
+
+trial_text: [ref] # ref, asr_orig, asr_anon; the ASR transcripts are written by the ASR evaluation of run_evaluation.py
+
+text_backbone: BAAI/bge-m3 # Hugging Face model id or local directory
+heads_dir: !ref <exp_dir>/text_attacker/heads_trained # trained heads
+
+datasets:
+  - name: libri_dev
+    data: libri_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: libri_test
+    data: libri_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+
+privacy:
+  text_attacker:
+    dataset_name: [libri_dev, libri_test]
+    backbone: !ref <text_backbone>
+    backbone_revision: 5617a9f61b028005a4858fdac845db406aefb181
+    training:
+      retrain: true # retrain in any case (true) or skip training if the head exists (false)
+      max_length: 96 # number of tokens a transcript is truncated to
+      bottleneck: 512
+      embedding: 256
+      lr: 0.002
+      weight_decay: 0.01
+      max_grad_norm: 1.0
+      batch_size: 64
+      steps_per_epoch: 800
+      scale: 30.0 # aam-softmax only
+      margin: 0.2 # aam-softmax only
+      seed: 1701
+      heads: # one head per dataset prefix
+        libri:
+          head_dir: !ref <heads_dir>/libri
+          train_data_dir: !ref <data_dir>/train-clean-360 # utt2spk
+          train_text_dir: !ref <data_dir>/train-clean-360 # text
+          hyp_norm: upper_letters # convention of the training text (see textnorm.py); the head stores it
+          objective: softmax # softmax or aam-softmax
+          epochs: 8
+    evaluation:
+      results_dir: !ref <exp_dir>/text_attacker/results_trained/<track>
+      asr_text_dir: !ref <exp_dir>/asr # must equal utility.asr.evaluation.results_dir of eval_pre.yaml
+      trial_text: !ref <trial_text>
+      hyp_norm: head # normalization of ASR transcripts: head (the convention the head was trained on), none, upper_letters or lower_letters
+      eval_batchsize: 32
+      heads: # one head per dataset prefix
+        libri:
+          head_dir: !ref <heads_dir>/libri

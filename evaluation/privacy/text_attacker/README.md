@@ -175,6 +175,60 @@ The EER threshold of `libri_dev` is 0.239. In these examples, speakers whose rec
 novel reach scores of about 0.7 against enrollment speaker 4482, with *navire*, *nautilus* and *canadien* as the most
 important words.
 
+## Training the heads
+
+The heads can be retrained with the same script: a config with a `training` section trains the heads before the
+evaluation, as `run_evaluation.py` does for the ASV model.
+
+#### Step 1: Training data
+* Track 1: `data/train-clean-360` (`utt2spk` and `text`)
+* Track 2: `data/train_<language>` (`utt2spk`) and ASR transcripts in
+  `exp/text_attacker/train_text/train_<language>/text`
+
+> [!IMPORTANT]
+> The Track 2 training data have no reference transcripts. Transcribe them first (Whisper large-v3 for the
+> released heads).
+
+#### Step 2: Training and evaluation
+```sh
+python run_text_attacker.py --config configs/track1/train_text.yaml --force_compute True
+python run_text_attacker.py --config configs/track2/train_text.yaml --force_compute True
+```
+
+The trained heads and their results will be saved in:
+* Heads: `./exp/text_attacker/heads_trained/<head>`
+* Results: `./exp/text_attacker/results_trained/<track>/results.csv`
+
+> [!NOTE]
+> `--force_compute True` makes the evaluation recompute the embeddings with the new heads. The released heads and
+> their results are not affected.
+
+#### Training recipe
+The encoder is frozen but runs on every batch in training mode (dropout). A tenth of the utterances of each speaker
+is held out, and the head of the epoch with the highest classification accuracy on them is kept.
+
+| Head | Objective | Epochs | Steps per epoch | Batch | Optimizer | Runtime (1 GPU) |
+|------|-----------|--------|-----------------|-------|-----------|-----------------|
+| `libri` | softmax | 8 | 800 | 64 | AdamW, lr 2e-3, weight decay 0.01 | ~8min |
+| `en`, `de`, `es`, `fr` | AAM-softmax (scale 30, margin 0.2) | 24 | 800 | 64 | AdamW, lr 2e-3, weight decay 0.01 | ~23min per head |
+
+#### Results of the retrained heads
+EER (%) on reference transcripts:
+
+| Head | released, dev | released, test | retrained, dev | retrained, test |
+|------|---------------|----------------|----------------|-----------------|
+| `libri` | 36.05 | 34.80 | 37.39 | 34.70 |
+| `en` | 20.59 | 19.11 | 20.16 | 19.30 |
+| `de` | 27.08 | 25.58 | 28.52 | 26.46 |
+| `es` | 28.14 | 26.33 | 29.66 | 27.87 |
+| `fr` | 23.67 | 26.10 | 26.80 | 29.55 |
+
+> [!NOTE]
+> A retrained head is close to the released one, not identical. For `de`, `es` and `fr` the validation accuracy
+> hardly changes over the epochs, so the epoch that is kept differs from run to run (released `fr` head: epoch 1;
+> retrained: epoch 8; retrained for one epoch: 25.83 dev, 27.26 test). The reference results above are those of the
+> released heads.
+
 ## Code
 
 | Module | Content |
@@ -182,6 +236,7 @@ important words.
 | `textnorm.py` | normalization of ASR transcripts |
 | `head.py`, `encoder.py` | the trained head and the frozen encoder |
 | `extraction.py` | embeddings from the `text` file of a data directory; stands in for the `SpeakerExtraction` of the ASV evaluation |
+| `train_text_attacker.py` | training of the heads |
 | `evaluate_text_attacker.py` | the evaluation loop; `TextASV` is the `ASV` class of the ASV evaluation with the text embeddings |
 | `reference/` | reference EERs |
 

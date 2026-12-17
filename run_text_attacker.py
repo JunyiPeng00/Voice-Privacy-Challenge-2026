@@ -1,4 +1,4 @@
-# Evaluation of the text attacker (speaker verification from transcripts only), see evaluation/privacy/text_attacker/README.md
+# Training and evaluation of the text attacker (speaker verification from transcripts only), see evaluation/privacy/text_attacker/README.md
 # We need to set CUDA_VISIBLE_DEVICES before we import Pytorch, so we will read all arguments directly on startup
 import os
 import json
@@ -21,7 +21,7 @@ if 'CUDA_VISIBLE_DEVICES' not in os.environ:  # do not overwrite previously set 
 import torch
 
 from utils import parse_yaml, setup_logger
-from evaluation.privacy.text_attacker import evaluate_text_attacker
+from evaluation.privacy.text_attacker import evaluate_text_attacker, train_text_attacker
 
 logger = setup_logger(__name__)
 
@@ -32,6 +32,14 @@ if __name__ == '__main__':
 
     eval_data_dir = params['data_dir']
     anon_suffix = params['anon_data_suffix']
+
+    if 'training' in params['privacy']['text_attacker']:
+        start_time = time.time()
+        logger.info('==============================')
+        logger.info('Perform text attacker training')
+        logger.info('==============================')
+        train_text_attacker(params=params['privacy']['text_attacker'], device=device)
+        logger.info("Text attacker training time: %f min ---" % (float(time.time() - start_time) / 60))
 
     logger.info('================================')
     logger.info('Perform text attacker evaluation')

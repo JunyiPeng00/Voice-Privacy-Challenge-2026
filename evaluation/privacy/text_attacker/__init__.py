@@ -1,1 +1,2 @@
 from .evaluate_text_attacker import evaluate_text_attacker
+from .train_text_attacker import train_text_attacker

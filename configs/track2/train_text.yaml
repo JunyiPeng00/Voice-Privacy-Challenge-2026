@@ -1,0 +1,108 @@
+data_dir: data
+exp_dir: exp
+track: track2
+
+anon_data_suffix: '' # suffix of the anonymized data, e.g. _mcadams; needed for the trial text asr_anon
+
+trial_text: [ref] # ref, asr_orig, asr_anon; the ASR transcripts are written by the ASR evaluation of run_evaluation.py
+
+text_backbone: BAAI/bge-m3 # Hugging Face model id or local directory
+heads_dir: !ref <exp_dir>/text_attacker/heads_trained # trained heads
+train_text_dir: !ref <exp_dir>/text_attacker/train_text # <train_text_dir>/train_<language>/text: ASR transcripts of the training data, which have no reference transcripts
+
+datasets:
+  - name: en_dev
+    data: en_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: en_test
+    data: en_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: de_dev
+    data: de_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: de_test
+    data: de_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: es_dev
+    data: es_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: es_test
+    data: es_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: fr_dev
+    data: fr_dev
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+  - name: fr_test
+    data: fr_test
+    enrolls: [_enrolls]
+    trials: [_trials_mixed]
+
+privacy:
+  text_attacker:
+    dataset_name: [en_dev, en_test, de_dev, de_test, es_dev, es_test, fr_dev, fr_test]
+    backbone: !ref <text_backbone>
+    backbone_revision: 5617a9f61b028005a4858fdac845db406aefb181
+    training:
+      retrain: true # retrain in any case (true) or skip training if the head exists (false)
+      max_length: 96 # number of tokens a transcript is truncated to
+      bottleneck: 512
+      embedding: 256
+      lr: 0.002
+      weight_decay: 0.01
+      max_grad_norm: 1.0
+      batch_size: 64
+      steps_per_epoch: 800
+      scale: 30.0 # aam-softmax only
+      margin: 0.2 # aam-softmax only
+      seed: 1701
+      heads: # one head per dataset prefix; hyp_norm is the convention of the training text (see textnorm.py), objective softmax or aam-softmax
+        en:
+          head_dir: !ref <heads_dir>/en
+          train_data_dir: !ref <data_dir>/train_english # utt2spk
+          train_text_dir: !ref <train_text_dir>/train_english # text
+          hyp_norm: lower_letters
+          objective: aam-softmax
+          epochs: 24
+        de:
+          head_dir: !ref <heads_dir>/de
+          train_data_dir: !ref <data_dir>/train_german # utt2spk
+          train_text_dir: !ref <train_text_dir>/train_german # text
+          hyp_norm: lower_letters
+          objective: aam-softmax
+          epochs: 24
+        es:
+          head_dir: !ref <heads_dir>/es
+          train_data_dir: !ref <data_dir>/train_spanish # utt2spk
+          train_text_dir: !ref <train_text_dir>/train_spanish # text
+          hyp_norm: lower_letters
+          objective: aam-softmax
+          epochs: 24
+        fr:
+          head_dir: !ref <heads_dir>/fr
+          train_data_dir: !ref <data_dir>/train_french # utt2spk
+          train_text_dir: !ref <train_text_dir>/train_french # text
+          hyp_norm: lower_letters
+          objective: aam-softmax
+          epochs: 24
+    evaluation:
+      results_dir: !ref <exp_dir>/text_attacker/results_trained/<track>
+      asr_text_dir: !ref <exp_dir>/openai/whisper-large-v3 # must equal utility.asr.evaluation.results_dir of eval_pre.yaml
+      trial_text: !ref <trial_text>
+      hyp_norm: head # normalization of ASR transcripts: head (the convention the head was trained on), none, upper_letters or lower_letters
+      eval_batchsize: 32
+      heads: # one head per dataset prefix
+        en:
+          head_dir: !ref <heads_dir>/en
+        de:
+          head_dir: !ref <heads_dir>/de
+        es:
+          head_dir: !ref <heads_dir>/es
+        fr:
+          head_dir: !ref <heads_dir>/fr

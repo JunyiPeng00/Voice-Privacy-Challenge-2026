@@ -10,6 +10,7 @@ import torch
 from .. import encoder, textnorm
 from ..evaluate_text_attacker import evaluate_text_attacker
 from ..head import Head, load_head
+from ..train_text_attacker import split_utterances, train_text_attacker
 from .fakes import FakeModel, FakeTokenizer, save_head
 from utils import parse_yaml
 
@@ -27,6 +28,27 @@ privacy:
     dataset_name: [toy_dev]
     backbone: fake
     backbone_revision: none
+    training:
+      retrain: true
+      max_length: 96
+      bottleneck: 8
+      embedding: 4
+      lr: 0.01
+      weight_decay: 0.01
+      max_grad_norm: 1.0
+      batch_size: 8
+      steps_per_epoch: 20
+      scale: 30.0
+      margin: 0.2
+      seed: 0
+      heads:
+        trained:
+          head_dir: !ref <exp_dir>/heads/{objective}
+          train_data_dir: !ref <data_dir>/toy_train
+          train_text_dir: !ref <exp_dir>/asr/toy_train
+          hyp_norm: upper_letters
+          objective: {objective}
+          epochs: 3
     evaluation:
       results_dir: !ref <exp_dir>/text_attacker/results
       asr_text_dir: !ref <exp_dir>/asr
@@ -69,8 +91,9 @@ class EvaluationTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def params(self, suffix='', trial_text='[ref, asr_orig]'):
-        (self.root / 'config.yaml').write_text(CONFIG.format(root=self.root, suffix=suffix, trial_text=trial_text))
+    def params(self, suffix='', trial_text='[ref, asr_orig]', objective='softmax'):
+        (self.root / 'config.yaml').write_text(CONFIG.format(root=self.root, suffix=suffix, trial_text=trial_text,
+                                                             objective=objective))
         return parse_yaml(self.root / 'config.yaml')
 
     def run_attacker(self, **config):
@@ -109,6 +132,31 @@ class EvaluationTest(unittest.TestCase):
         self.assertEqual((meta['name'], meta['hidden'], meta['embedding']), ('toy', 16, 4))
         emb = head.embed(torch.ones(2, 16))
         np.testing.assert_allclose(emb.norm(dim=-1).detach().numpy(), 1, atol=1e-6)
+
+    def test_split_keeps_a_tenth_of_each_speaker_for_validation(self):
+        utt2spk = {f'{speaker}-{i}': speaker for speaker, n in (('s1', 20), ('s2', 3), ('s3', 1)) for i in range(n)}
+        train, valid = split_utterances(utt2spk, seed=0)
+        self.assertEqual(sorted(train + valid), sorted(utt2spk))
+        self.assertEqual([sum(utt2spk[utt] == speaker for utt in valid) for speaker in ('s1', 's2', 's3')], [2, 1, 0])
+
+    def test_training_writes_a_head_that_separates_the_training_speakers(self):
+        words = {'s1': 'SHIP SEA SAIL', 's2': 'BREAD BUTTER CAKE'}
+        utts = [(f'{speaker}-{i}', speaker) for speaker in words for i in range(20)]
+        files = {'data/toy_train/utt2spk': ''.join(f'{utt} {speaker}\n' for utt, speaker in utts),
+                 'exp/asr/toy_train/text': ''.join(f'{utt} {words[speaker].lower()}, {i}\n'
+                                                   for i, (utt, speaker) in enumerate(utts)) + 's1-empty\n'}
+        for relative, content in files.items():
+            (self.root / relative).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / relative).write_text(content, encoding='utf-8')
+        for objective in ('softmax', 'aam-softmax'):
+            params = self.params(objective=objective)['privacy']['text_attacker']
+            with mock.patch.object(sys.modules[train_text_attacker.__module__], 'load_encoder', return_value=self.encoder):
+                train_text_attacker(params=params, device='cpu')
+            head, meta = load_head(self.root / 'exp/heads' / objective)
+            self.assertEqual((meta['objective'], meta['speakers'], meta['hyp_norm'], meta['validation_accuracy']),
+                             (objective, 2, 'upper_letters', 1.0))
+            embeddings = head.embed(torch.from_numpy(self.encoder.pool(list(words.values()))))
+            self.assertLess(float(embeddings[0] @ embeddings[1]), 0.5)
 
 
 if __name__ == '__main__':
