@@ -30,16 +30,21 @@ The models are trained on original (not anonymized) data, one per corpus and lan
 
 ## Usage
 
-Install the recipe and download the data of the track as described in the main [README](../../../README.md).
-MFA is not part of the recipe; install it in an environment of its own and download the models of the language
-(`mfa model download acoustic english_us_arpa`, `mfa model download dictionary english_us_arpa`,
-`mfa model download g2p english_us_arpa`; see https://montreal-forced-aligner.readthedocs.io).
+1. Install the recipe and download the data of the track as described in the main [README](../../../README.md).
 
-```bash
-# download the five models (375 MB) to exp/timing_attacker/models/
-./01_download_timing_attacker.sh
+2. Install MFA in an environment of its own and download the models of the language
+   (see https://montreal-forced-aligner.readthedocs.io):
+```sh
+mfa model download acoustic english_us_arpa
+mfa model download dictionary english_us_arpa
+mfa model download g2p english_us_arpa
+```
 
-# phone durations of a data directory, here libri_dev_enrolls (repeat for every enrollment and trial directory)
+3. Download the five models (375 MB) to `exp/timing_attacker/models/`: ```./01_download_timing_attacker.sh```
+
+4. Compute the phone durations of a data directory, here `libri_dev_enrolls` (repeat for every enrollment and trial
+   directory):
+```sh
 python -m evaluation.privacy.timing_attacker.tools.phone_durations prepare --data_dir data/libri_dev_enrolls \
     --corpus_dir exp/timing_attacker/mfa/libri_dev_enrolls/corpus
 mfa align exp/timing_attacker/mfa/libri_dev_enrolls/corpus english_us_arpa english_us_arpa \
@@ -47,25 +52,35 @@ mfa align exp/timing_attacker/mfa/libri_dev_enrolls/corpus english_us_arpa engli
     --output_format csv --beam 40 --retry_beam 400 --clean
 python -m evaluation.privacy.timing_attacker.tools.phone_durations collect --data_dir data/libri_dev_enrolls \
     --aligned_dir exp/timing_attacker/mfa/libri_dev_enrolls/aligned --alignment_dir exp/timing_attacker/alignment
+```
 
-# original data
+5. Run the timing attacker on original data:
+```sh
 python run_timing_attacker.py --config configs/track1/eval_timing.yaml
 python run_timing_attacker.py --config configs/track2/eval_timing.yaml
+```
 
-# an anonymization system: align its anonymized trial directories (e.g. data/libri_dev_trials_mixed_mcadams), then
+6. Run the timing attacker on an anonymization system. Align its anonymized trial directories
+   (e.g. `data/libri_dev_trials_mixed_mcadams`) as in step 4, then:
+```sh
 python run_timing_attacker.py --config configs/track1/eval_timing.yaml \
     --overwrite '{"anon_data_suffix": "_mcadams", "scenarios": ["oo", "oa"]}'
 ```
 
-`phone_durations collect` writes `exp/timing_attacker/alignment/<data directory>/phone_durations` with one line per
-aligned utterance, `<utt> <phone> <seconds> <phone> <seconds> ...`. Any aligner can be used in place of MFA as long
-as it writes this file with the phone set of the model (`model.json`).
+> [!IMPORTANT]
+> * MFA is not part of the recipe.
+> * Use `run_timing_attacker.py`, not `run_evaluation.py`: the timing attacker is not a step of the official
+>   evaluation script.
 
-`phone_durations prepare` links the audio file each line of `wav.scp` names, as in the challenge data (one file per
-utterance). The transcripts given to the aligner are the `text` files of the data directories, also for anonymized
-data. The embeddings of each data directory are stored; `--force_compute True` recomputes them (needed after the
-alignment of a directory has changed). Use `run_timing_attacker.py`, not `run_evaluation.py`: the timing attacker is
-not a step of the official evaluation script.
+> [!NOTE]
+> * `phone_durations prepare` links the audio file each line of `wav.scp` names, as in the challenge data (one file
+>   per utterance). The transcripts given to the aligner are the `text` files of the data directories, also for
+>   anonymized data.
+> * `phone_durations collect` writes `exp/timing_attacker/alignment/<data directory>/phone_durations` with one line
+>   per aligned utterance, `<utt> <phone> <seconds> <phone> <seconds> ...`. Any aligner can be used in place of MFA
+>   as long as it writes this file with the phone set of the model (`model.json`).
+> * The embeddings of each data directory are stored; `--force_compute True` recomputes them (needed after the
+>   alignment of a directory has changed).
 
 ## Attack scenarios
 
@@ -73,35 +88,36 @@ The scenarios are those of the ASV evaluation, `[enrollment][trial]` with `o` fo
 data:
 
 | Scenario | Enrollment | Trial |
-|---|---|---|
+|----------|------------|-------|
 | `oo` | original | original |
 | `oa` | original | anonymized |
 | `aa` | anonymized | anonymized |
 
-The models are trained on original data in all scenarios. An utterance MFA cannot align has no embedding; its trials
-are skipped and counted in a warning, as trials without audio are in the ASV evaluation.
+> [!NOTE]
+> The models are trained on original data in all scenarios. An utterance MFA cannot align has no embedding; its
+> trials are skipped and counted in a warning, as trials without audio are in the ASV evaluation.
 
-## Output
+## Results
 
-```
-exp/timing_attacker/results/<track>/
-    results<anon_data_suffix>.csv                 one row per dataset and scenario
-    <enrolls>-<trials>/scores                     enrollment speaker, trial utterance, score
-    <enrolls>-<trials>/EER
-    cosine_out/emb_timing/<directory>/utt-level/  stored embeddings
-```
+The results will be generated in `./exp/timing_attacker/results/<track>/`:
+* Summary results (one row per dataset and scenario): `results<anon_data_suffix>.csv`
+* Scores (enrollment speaker, trial utterance, score): `<enrolls>-<trials>/scores`
+* EER: `<enrolls>-<trials>/EER`
+* Stored embeddings: `cosine_out/emb_timing/<directory>/utt-level/`
 
 The names of the enrollment and trial directories carry `<anon_data_suffix>` where the scenario uses anonymized
-data. Columns of the csv: the row index, then `dataset, split, gender, enrollment, trial, EER`, as in the ASV evaluation.
-Nothing is written to `data/`, to the ASV, ASR or SER result directories, or to `exp/results_summary`.
+data. Columns of the csv: the row index, then `dataset, split, gender, enrollment, trial, EER`, as in the ASV
+evaluation.
 
-## Reference results
+> [!NOTE]
+> Nothing is written to `data/`, to the ASV, ASR or SER result directories, or to `exp/results_summary`.
 
+#### Reference results
 EER (%) of the released models, official trial lists of September 1, 2026
 ([reference/eer_reference.tsv](reference/eer_reference.tsv), with the number of scored trials):
 
 | Dataset, original data (`oo`) | dev | test |
-|---|---|---|
+|-------------------------------|-----|------|
 | Track 1, LibriSpeech | 25.96 | 21.16 |
 | Track 2, English | 20.40 | 20.96 |
 | Track 2, German | 26.24 | 22.10 |
@@ -111,13 +127,14 @@ EER (%) of the released models, official trial lists of September 1, 2026
 Track 1 with anonymized trial data (`oa`):
 
 | Anonymization system | dev | test |
-|---|---|---|
+|----------------------|-----|------|
 | B2 | 36.69 | 32.42 |
 | B3 | 34.79 | 30.92 |
 | B4 | 31.68 | 29.09 |
 | B5 | 36.74 | 32.48 |
 
-The anonymized Track 2 data have not been evaluated.
+> [!NOTE]
+> The anonymized Track 2 data have not been evaluated.
 
 ## What the EER measures
 
@@ -137,7 +154,8 @@ EER where it is on original data (`oo`).
 | `tools/phone_durations.py` | corpus for MFA, phone durations from its output |
 | `reference/` | reference EERs |
 
-Trial lists, cosine scores, score files and EER are those of the ASV evaluation (`ASV.eer_compute`), and the
-enrollment embeddings are averaged per speaker by its `SpeakerEmbeddings`.
+> [!NOTE]
+> Trial lists, cosine scores, score files and EER are those of the ASV evaluation (`ASV.eer_compute`), and the
+> enrollment embeddings are averaged per speaker by its `SpeakerEmbeddings`.
 
-Tests (no download, no GPU): `python -m unittest evaluation.privacy.timing_attacker.tests.test_timing_attacker`
+Tests (no download, no GPU): ```python -m unittest evaluation.privacy.timing_attacker.tests.test_timing_attacker```

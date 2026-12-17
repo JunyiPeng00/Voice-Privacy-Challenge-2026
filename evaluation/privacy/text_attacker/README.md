@@ -33,30 +33,33 @@ prefix):
 
 ## Usage
 
-Install the recipe and download the data of the track as described in the main [README](../../../README.md). Then:
+1. Install the recipe and download the data of the track as described in the main [README](../../../README.md).
 
-```bash
-# download the five heads (13 MB) to exp/text_attacker/heads/
-./01_download_text_attacker.sh
+2. Download the five heads (13 MB) to `exp/text_attacker/heads/`: ```./01_download_text_attacker.sh```
 
-# reference transcripts
+3. Run the text attacker on reference transcripts:
+```sh
 python run_text_attacker.py --config configs/track1/eval_text.yaml
 python run_text_attacker.py --config configs/track2/eval_text.yaml
+```
 
-# an anonymization system: run anonymization and evaluation first (the ASR evaluation writes the transcripts), e.g.
-./02_run_track1.sh configs/track1/anon_mcadams.yaml
-# then
+4. Run the text attacker on an anonymization system. Run anonymization and evaluation first (the ASR evaluation
+   writes the transcripts), e.g. `./02_run_track1.sh configs/track1/anon_mcadams.yaml`, then:
+```sh
 python run_text_attacker.py --config configs/track1/eval_text.yaml \
     --overwrite '{"anon_data_suffix": "_mcadams", "trial_text": ["ref", "asr_orig", "asr_anon"]}'
 ```
 
-The encoder is downloaded from the Hugging Face hub on first use (2.2 GB). To use a local copy, set
-`text_backbone` to its directory. The evaluation runs on CPU (a few minutes per dataset on 32 cores) or GPU.
-The embeddings of each data directory are stored; `--force_compute True` recomputes them (needed after the
-transcripts of a directory or `hyp_norm` have changed).
+> [!IMPORTANT]
+> Use `run_text_attacker.py`, not `run_evaluation.py`: the text attacker is not a step of the official evaluation
+> script.
 
-Use `run_text_attacker.py`, not `run_evaluation.py`: the text attacker is not a step of the official evaluation
-script.
+> [!NOTE]
+> * The encoder is downloaded from the Hugging Face hub on first use (2.2 GB). To use a local copy, set
+>   `text_backbone` to its directory.
+> * The evaluation runs on CPU (a few minutes per dataset on 32 cores) or GPU.
+> * The embeddings of each data directory are stored; `--force_compute True` recomputes them (needed after the
+>   transcripts of a directory or `hyp_norm` have changed).
 
 ## Attack conditions
 
@@ -64,47 +67,51 @@ The enrollment data are always original: the reference transcripts of the enroll
 one of:
 
 | `trial_text` | Trial transcripts | Read from |
-|---|---|---|
+|--------------|-------------------|-----------|
 | `ref` | reference transcripts of the original trial utterances | `data/<dataset>_trials_mixed/text` |
 | `asr_orig` | ASR transcripts of the original trial utterances | `<asr_text_dir>/<dataset>_asr/text` |
 | `asr_anon` | ASR transcripts of the anonymized trial utterances | `<asr_text_dir>/<dataset>_asr<anon_data_suffix>/text` |
 
-The ASR transcripts are the ones written by the ASR evaluation of `run_evaluation.py` (the utility metric WER, on
-the trials part), so that evaluation has to
-be run before `asr_orig` and `asr_anon` are available. The config evaluates `ref` only (`trial_text: [ref]`); the
-other conditions are added as in the command above.
+> [!IMPORTANT]
+> The ASR transcripts are the ones written by the ASR evaluation of `run_evaluation.py` (the utility metric WER, on
+> the trials part), so that evaluation has to be run before `asr_orig` and `asr_anon` are available. The config
+> evaluates `ref` only (`trial_text: [ref]`); the other conditions are added as in step 4 of the usage.
 
-`ref` is what this attacker obtains when it knows exactly what was said. It is not a bound: ASR transcripts can give
-a lower EER (the Track 2 heads were trained on Whisper transcripts), and a stronger text attacker could do better.
-`asr_anon` uses the anonymized speech on the trial side only. For an anonymization system that keeps the linguistic
-content intact, the `asr_anon` EER is expected to be close to the `asr_orig` EER; `ref` can differ from both.
+* `ref` is what this attacker obtains when it knows exactly what was said. It is not a bound: ASR transcripts can
+  give a lower EER (the Track 2 heads were trained on Whisper transcripts), and a stronger text attacker could do
+  better.
+* `asr_anon` uses the anonymized speech on the trial side only. For an anonymization system that keeps the
+  linguistic content intact, the `asr_anon` EER is expected to be close to the `asr_orig` EER; `ref` can differ
+  from both.
 
-ASR transcripts are brought to the text convention of the head's training data (`hyp_norm: head`): upper case
-letters and apostrophes for `libri`, lower case letters, apostrophes and hyphens for the Track 2 heads. Digits are
-removed. Reference transcripts are used as they are. An empty transcript is scored (as the text ".") and not skipped.
+> [!NOTE]
+> ASR transcripts are brought to the text convention of the head's training data (`hyp_norm: head`): upper case
+> letters and apostrophes for `libri`, lower case letters, apostrophes and hyphens for the Track 2 heads. Digits are
+> removed. Reference transcripts are used as they are. An empty transcript is scored (as the text ".") and not
+> skipped.
 
-## Output
+## Results
 
-```
-exp/text_attacker/results/<track>/
-    results<anon_data_suffix>.csv                 one row per dataset and condition
-    <enrolls>-<trial text directory>/scores       enrollment speaker, trial utterance, score
-    <enrolls>-<trial text directory>/EER
-    cosine_out/emb_text/<directory>/utt-level/    stored embeddings
-```
+The results will be generated in `./exp/text_attacker/results/<track>/`:
+* Summary results (one row per dataset and condition): `results<anon_data_suffix>.csv`
+* Scores (enrollment speaker, trial utterance, score): `<enrolls>-<trial text directory>/scores`
+* EER: `<enrolls>-<trial text directory>/EER`
+* Stored embeddings: `cosine_out/emb_text/<directory>/utt-level/`
 
 The trial text directory is `<dataset>_trials_mixed` for `ref`, `<dataset>_asr` for `asr_orig` and
 `<dataset>_asr<anon_data_suffix>` for `asr_anon`, e.g. `libri_dev_enrolls-libri_dev_asr_mcadams`. Columns of the csv:
-the row index, then `dataset, split, gender, trial_text, EER`. Nothing is written to `data/`, to the ASV, ASR or SER result
-directories, or to `exp/results_summary` (`result_for_rank`, `result_for_submission`).
+the row index, then `dataset, split, gender, trial_text, EER`.
 
-## Reference results
+> [!NOTE]
+> Nothing is written to `data/`, to the ASV, ASR or SER result directories, or to `exp/results_summary`
+> (`result_for_rank`, `result_for_submission`).
 
+#### Reference results
 EER (%) of the released heads on reference transcripts, official trial lists of September 1, 2026
 ([reference/eer_reference.tsv](reference/eer_reference.tsv)):
 
 | Dataset | dev | test |
-|---|---|---|
+|---------|-----|------|
 | Track 1, LibriSpeech | 36.05 | 34.80 |
 | Track 2, English | 20.59 | 19.11 |
 | Track 2, German | 27.08 | 25.58 |
@@ -116,13 +123,14 @@ With transcripts of the ASR evaluation model of the challenge as trial text, Tra
 other anonymization systems and for Whisper large-v3 transcripts):
 
 | Trial text | dev | test |
-|---|---|---|
+|------------|-----|------|
 | reference | 36.05 | 34.80 |
 | ASR transcripts, original speech | 36.05 | 34.99 |
 | ASR transcripts, speech anonymized by the baselines B2, B3, B4, B5 | 35.91 to 37.25 | 34.89 to 36.31 |
 
-[reference/eer_reference.tsv](reference/eer_reference.tsv) lists the number of target and nontarget trials the EERs of
-the first table were computed on. The ASR conditions of Track 2 have not been run on anonymized data yet.
+> [!NOTE]
+> [reference/eer_reference.tsv](reference/eer_reference.tsv) lists the number of target and nontarget trials the
+> EERs of the first table were computed on. The ASR conditions of Track 2 have not been run on anonymized data yet.
 
 ## What the EER measures
 
@@ -240,8 +248,9 @@ EER (%) on reference transcripts:
 | `evaluate_text_attacker.py` | the evaluation loop; `TextASV` is the `ASV` class of the ASV evaluation with the text embeddings |
 | `reference/` | reference EERs |
 
-Trial lists, cosine scores, score files and EER are those of the ASV evaluation (`ASV.eer_compute`), and the
-enrollment embeddings are averaged per speaker by its `SpeakerEmbeddings`; as there, a pair listed twice in a trial
-list takes its last label.
+> [!NOTE]
+> Trial lists, cosine scores, score files and EER are those of the ASV evaluation (`ASV.eer_compute`), and the
+> enrollment embeddings are averaged per speaker by its `SpeakerEmbeddings`; as there, a pair listed twice in a
+> trial list takes its last label.
 
-Tests (no download, no GPU): `python -m unittest evaluation.privacy.text_attacker.tests.test_text_attacker`
+Tests (no download, no GPU): ```python -m unittest evaluation.privacy.text_attacker.tests.test_text_attacker```
